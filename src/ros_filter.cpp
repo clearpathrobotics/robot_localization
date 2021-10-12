@@ -1937,6 +1937,18 @@ namespace RobotLocalization
         // Now we'll integrate any measurements we've received
         integrateMeasurements(curTime);
 
+        // Validate state
+        if (!validateState())
+        {
+            // Revert back to previous state
+            ROS_ERROR_STREAM("Invalid filter state detected after integrating measurements for current time " <<
+                  curTime << ". This was likely due to poorly coniditioned process, noise, or sensor covariances." <<
+                  " Reverting to previous state.");
+
+            filter_.setState(previousState.state_);
+            filter_.setEstimateErrorCovariance(previousState.estimateErrorCovariance_);
+        }
+
         // Get latest state and publish it
         nav_msgs::Odometry filteredPosition;
 
@@ -1944,20 +1956,6 @@ namespace RobotLocalization
 
         if (getFilteredOdometryMessage(filteredPosition))
         {
-          if (!validateFilterOutput(filteredPosition))
-          {
-            ROS_ERROR_STREAM("NaNs were detected in the output state of the filter." <<
-                  " This was likely due to poorly coniditioned process, noise, or sensor covariances." <<
-                  " Reverting to previous state.");
-
-            filter_.setState(previousState.state_);
-            filter_.setEstimateErrorCovariance(previousState.estimateErrorCovariance_);
-            // FIXME we assume getFilteredOdometryMessage would be good; the validation check should actuall
-            // the filter, on the state, not on the output message, so we can even detect that per measureme
-            // or state prediction
-            getFilteredOdometryMessage(filteredPosition);
-          }
-
           // If we're trying to publish with the same time stamp, it means that we had a measurement get inserted into the
           // filter history, and our state estimate was updated after it was already published. As of ROS Noetic, TF2 will
           // issue warnings whenever this occurs
@@ -3286,21 +3284,9 @@ namespace RobotLocalization
   }
 
   template<typename T>
-  bool RosFilter<T>::validateFilterOutput(const nav_msgs::Odometry &message)
+  bool RosFilter<T>::validateState()
   {
-    return !std::isnan(message.pose.pose.position.x) && !std::isinf(message.pose.pose.position.x) &&
-           !std::isnan(message.pose.pose.position.y) && !std::isinf(message.pose.pose.position.y) &&
-           !std::isnan(message.pose.pose.position.z) && !std::isinf(message.pose.pose.position.z) &&
-           !std::isnan(message.pose.pose.orientation.x) && !std::isinf(message.pose.pose.orientation.x) &&
-           !std::isnan(message.pose.pose.orientation.y) && !std::isinf(message.pose.pose.orientation.y) &&
-           !std::isnan(message.pose.pose.orientation.z) && !std::isinf(message.pose.pose.orientation.z) &&
-           !std::isnan(message.pose.pose.orientation.w) && !std::isinf(message.pose.pose.orientation.w) &&
-           !std::isnan(message.twist.twist.linear.x) && !std::isinf(message.twist.twist.linear.x) &&
-           !std::isnan(message.twist.twist.linear.y) && !std::isinf(message.twist.twist.linear.y) &&
-           !std::isnan(message.twist.twist.linear.z) && !std::isinf(message.twist.twist.linear.z) &&
-           !std::isnan(message.twist.twist.angular.x) && !std::isinf(message.twist.twist.angular.x) &&
-           !std::isnan(message.twist.twist.angular.y) && !std::isinf(message.twist.twist.angular.y) &&
-           !std::isnan(message.twist.twist.angular.z) && !std::isinf(message.twist.twist.angular.z);
+    return filter_.getState().allFinite();
   }
 
   template<typename T>

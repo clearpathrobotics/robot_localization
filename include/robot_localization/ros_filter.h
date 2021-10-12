@@ -269,11 +269,10 @@ template<class T> class RosFilter
                        const CallbackData &callbackData,
                        const std::string &targetFrame);
 
-    //! @brief Validates filter outputs for NaNs and Infinite values
-    //! @param[out] message - The standard ROS odometry message to be validated
+    //! @brief Validates filter state
     //! @return true if the filter output is valid, false otherwise
     //!
-    bool validateFilterOutput(const nav_msgs::Odometry &message);
+    bool validateState();
 
   protected:
     //! @brief Finds the latest filter state before the given timestamp and makes it the current state again.
