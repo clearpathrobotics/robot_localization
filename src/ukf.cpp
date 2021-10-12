@@ -281,27 +281,23 @@ namespace RobotLocalization
     }
   }
 
-  void Ukf::predict(const double referenceTime, const double delta)
+  Eigen::VectorXd Ukf::predict(Eigen::VectorXd const& posterioriState, double delta)
   {
-    FB_DEBUG("---------------------- Ukf::predict ----------------------\n" <<
-             "delta is " << delta <<
-             "\nstate is " << state_ << "\n");
-
-    double roll = state_(StateMemberRoll);
-    double pitch = state_(StateMemberPitch);
-    double yaw = state_(StateMemberYaw);
+    double roll = posterioriState(StateMemberRoll);
+    double pitch = posterioriState(StateMemberPitch);
+    double yaw = posterioriState(StateMemberYaw);
 
     // We'll need these trig calculations a lot.
     double sp = ::sin(pitch);
     double cp = ::cos(pitch);
+    double cpi = 1.0 / cp;
+    double tp = sp * cpi;
 
     double sr = ::sin(roll);
     double cr = ::cos(roll);
 
     double sy = ::sin(yaw);
     double cy = ::cos(yaw);
-
-    prepareControl(referenceTime, delta);
 
     // Prepare the transfer function
     transferFunction_(StateMemberX, StateMemberVx) = cy * cp * delta;
@@ -322,18 +318,27 @@ namespace RobotLocalization
     transferFunction_(StateMemberZ, StateMemberAx) = 0.5 * transferFunction_(StateMemberZ, StateMemberVx) * delta;
     transferFunction_(StateMemberZ, StateMemberAy) = 0.5 * transferFunction_(StateMemberZ, StateMemberVy) * delta;
     transferFunction_(StateMemberZ, StateMemberAz) = 0.5 * transferFunction_(StateMemberZ, StateMemberVz) * delta;
-    transferFunction_(StateMemberRoll, StateMemberVroll) = transferFunction_(StateMemberX, StateMemberVx);
-    transferFunction_(StateMemberRoll, StateMemberVpitch) = transferFunction_(StateMemberX, StateMemberVy);
-    transferFunction_(StateMemberRoll, StateMemberVyaw) = transferFunction_(StateMemberX, StateMemberVz);
-    transferFunction_(StateMemberPitch, StateMemberVroll) = transferFunction_(StateMemberY, StateMemberVx);
-    transferFunction_(StateMemberPitch, StateMemberVpitch) = transferFunction_(StateMemberY, StateMemberVy);
-    transferFunction_(StateMemberPitch, StateMemberVyaw) = transferFunction_(StateMemberY, StateMemberVz);
-    transferFunction_(StateMemberYaw, StateMemberVroll) = transferFunction_(StateMemberZ, StateMemberVx);
-    transferFunction_(StateMemberYaw, StateMemberVpitch) = transferFunction_(StateMemberZ, StateMemberVy);
-    transferFunction_(StateMemberYaw, StateMemberVyaw) = transferFunction_(StateMemberZ, StateMemberVz);
+    transferFunction_(StateMemberRoll, StateMemberVroll) = delta;
+    transferFunction_(StateMemberRoll, StateMemberVpitch) = sr * tp * delta;
+    transferFunction_(StateMemberRoll, StateMemberVyaw) = cr * tp * delta;
+    transferFunction_(StateMemberPitch, StateMemberVpitch) = cr * delta;
+    transferFunction_(StateMemberPitch, StateMemberVyaw) = -sr * delta;
+    transferFunction_(StateMemberYaw, StateMemberVpitch) = sr * cpi * delta;
+    transferFunction_(StateMemberYaw, StateMemberVyaw) = cr * cpi * delta;
     transferFunction_(StateMemberVx, StateMemberAx) = delta;
     transferFunction_(StateMemberVy, StateMemberAy) = delta;
     transferFunction_(StateMemberVz, StateMemberAz) = delta;
+
+    return transferFunction_ * posterioriState;
+  }
+
+  void Ukf::predict(const double referenceTime, const double delta)
+  {
+    FB_DEBUG("---------------------- Ukf::predict ----------------------\n" <<
+             "delta is " << delta <<
+             "\nstate is " << state_ << "\n");
+
+    prepareControl(referenceTime, delta);
 
     // (1) Take the square root of a small fraction of the estimateErrorCovariance_ using LL' decomposition
     weightedCovarSqrt_ = ((STATE_SIZE + lambda_) * estimateErrorCovariance_).llt().matrixL();
@@ -342,14 +347,14 @@ namespace RobotLocalization
     // the extra loop
 
     // First sigma point is the current state
-    sigmaPoints_[0] = transferFunction_ * state_;
+    sigmaPoints_[0] = predict(state_, delta);
 
     // Next STATE_SIZE sigma points are state + weightedCovarSqrt_[ith column]
     // STATE_SIZE sigma points after that are state - weightedCovarSqrt_[ith column]
     for (size_t sigmaInd = 0; sigmaInd < STATE_SIZE; ++sigmaInd)
     {
-      sigmaPoints_[sigmaInd + 1] = transferFunction_ * (state_ + weightedCovarSqrt_.col(sigmaInd));
-      sigmaPoints_[sigmaInd + 1 + STATE_SIZE] = transferFunction_ * (state_ - weightedCovarSqrt_.col(sigmaInd));
+      sigmaPoints_[sigmaInd + 1] = predict(state_ + weightedCovarSqrt_.col(sigmaInd), delta);
+      sigmaPoints_[sigmaInd + 1 + STATE_SIZE] = predict(state_ - weightedCovarSqrt_.col(sigmaInd), delta);
     }
 
     // (3) Sum the weighted sigma points to generate a new state prediction
