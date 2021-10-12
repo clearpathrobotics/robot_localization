@@ -270,9 +270,10 @@ template<class T> class RosFilter
                        const std::string &targetFrame);
 
     //! @brief Validates filter state
+    //! @param[in] previous_state - The previous state, used to detect huge jumps
     //! @return true if the filter output is valid, false otherwise
     //!
-    bool validateState();
+    bool validateState(const FilterState &previous_state);
 
   protected:
     //! @brief Finds the latest filter state before the given timestamp and makes it the current state again.
@@ -579,6 +580,10 @@ template<class T> class RosFilter
     //! @brief Service that disables the filter until a setPose is sent
     //!
     ros::ServiceServer disableSrv_;
+
+    //! @brief The maximum state delta
+    //!
+    Eigen::ArrayXd maxStateDelta_;
 
     //! @brief Whether the filter is currently disabled or not. See disabledAtStartup_.
     //!
