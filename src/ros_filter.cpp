@@ -905,6 +905,24 @@ namespace RobotLocalization
       }
     }
 
+    std::vector<double> maxStateDelta(STATE_SIZE, std::numeric_limits<double>::max());
+    if (nhLocal_.getParam("max_state_delta", maxStateDelta))
+    {
+      if (maxStateDelta.size() != STATE_SIZE)
+      {
+        ROS_ERROR_STREAM("Maximum state delta must be of size " << STATE_SIZE << ". Provided config was of size " <<
+          maxStateDelta.size() << ". The maximum state delta will be ignored.");
+      }
+      else
+      {
+        maxStateDelta_ = Eigen::Map<Eigen::ArrayXd>(maxStateDelta.data(), maxStateDelta.size());
+      }
+    }
+    else
+    {
+      maxStateDelta_ = Eigen::Map<Eigen::ArrayXd>(maxStateDelta.data(), maxStateDelta.size());
+    }
+
     // Check if the filter should start or not
     nhLocal_.param("disabled_at_startup", disabledAtStartup_, false);
     disabled_ = disabledAtStartup_;
@@ -1938,7 +1956,7 @@ namespace RobotLocalization
         integrateMeasurements(curTime);
 
         // Validate state
-        if (!validateState())
+        if (!validateState(previousState))
         {
             // Revert back to previous state
             ROS_ERROR_STREAM("Invalid filter state detected after integrating measurements for current time " <<
@@ -3284,9 +3302,21 @@ namespace RobotLocalization
   }
 
   template<typename T>
-  bool RosFilter<T>::validateState()
+  bool RosFilter<T>::validateState(const FilterState &previous_state)
   {
-    return filter_.getState().allFinite();
+    const auto& state = filter_.getState();
+    if (!state.allFinite())
+    {
+      return false;
+    }
+
+    const auto& covariance = filter_.getEstimateErrorCovariance();
+    if (!covariance.allFinite())
+    {
+      return false;
+    }
+
+    return ((state - previous_state.state_).array().abs() < maxStateDelta_).all();
   }
 
   template<typename T>
