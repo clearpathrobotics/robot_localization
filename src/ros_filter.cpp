@@ -2080,10 +2080,10 @@ namespace RobotLocalization
           if (!corrected_data)
           {
             positionPub.publish(filteredPosition);
-          }
 
-          // Retain the last published stamp so we can detect repeated transforms in future cycles
-          lastPublishedStamp_ = filteredPosition.header.stamp;
+            // Retain the last published stamp so we can detect repeated transforms in future cycles
+            lastPublishedStamp_ = filteredPosition.header.stamp;
+          }
 
           if (printDiagnostics_)
           {
