@@ -2400,12 +2400,14 @@ void RosFilter<T>::setPoseCallback(
   filter_state_history_.clear();
   measurement_history_.clear();
 
+  const rclcpp::Time reset_time = this->now();
+
   // Ignore sensor callbacks that were queued before the pose reset. Use the
   // reset arrival time as a lower bound as well as the message stamp, since a
   // delayed callback may have a stamp newer than an old pose message.
   last_set_pose_time_ = std::max(
     rclcpp::Time(msg->header.stamp, this->get_clock()->get_clock_type()),
-    this->now());
+    reset_time);
 
   // Set the state vector to the reported pose
   Eigen::VectorXd measurement(STATE_SIZE);
@@ -2430,10 +2432,10 @@ void RosFilter<T>::setPoseCallback(
   filter_.setState(measurement);
   filter_.setEstimateErrorCovariance(measurement_covariance);
 
-  filter_.setLastMeasurementTime(this->now());
+  filter_.setLastMeasurementTime(reset_time);
   last_message_times_.clear();
   latest_control_.setZero();
-  latest_control_time_ = this->now();
+  latest_control_time_ = reset_time;
 
   // Clearpath's ROS 1 filter treats set_pose as both a state reset and the
   // transition out of disabled mode. Keep topic and service behavior aligned.
@@ -2513,9 +2515,7 @@ bool RosFilter<T>::disableFilterSrvCallback(
   initial_measurements_.clear();
   previous_measurements_.clear();
   previous_measurement_covariances_.clear();
-  if (latest_control_.size() == TWIST_SIZE) {
-    latest_control_.setZero();
-  }
+  latest_control_.setZero();
   latest_control_time_ = this->now();
 
   return true;
