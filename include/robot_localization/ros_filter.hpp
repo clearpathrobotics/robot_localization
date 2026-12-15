@@ -519,6 +519,8 @@ protected:
   //!
   bool publish_transform_;
 
+  bool invert_transform_;
+
   //! @brief Whether to reset the filters when backwards jump in time is
   //! detected
   //!
@@ -633,6 +635,8 @@ protected:
   //! @brief The initial estimate error covariance matrix that gets passed to the core filter
   //!
   Eigen::MatrixXd initial_estimate_error_covariance_;
+
+  Eigen::ArrayXd max_state_delta_;
 
   //! @brief Message that contains our latest transform (i.e., state)
   //!
