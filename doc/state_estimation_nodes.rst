@@ -184,6 +184,14 @@ If true, the state estimation node will publish diagnostic messages to the ``/di
 ^^^^^^^^^^^
 If *true*, the state estimation node will publish the transform from the frame specified by the ``world_frame`` parameter to the frame specified by the ``base_link_frame`` parameter. Defaults to *true*.
 
+~invert_tf
+^^^^^^^^^^
+If *true*, broadcast the inverse of the computed transform with parent and child frames swapped. This affects TF only, not the filtered odometry. Defaults to *false*.
+
+~max_state_delta
+^^^^^^^^^^^^^^^^
+A 15-element array of maximum absolute state changes per integration cycle, in state-vector order. After integration, non-finite state or covariance values, or any change greater than or equal to its limit, cause the previous state and covariance to be restored. Defaults to the largest finite double for each element; arrays of the wrong length are ignored. Angular differences are not wrapped. As in the ROS 1 fork, initialization status, measurement timestamps, consumed measurements and smoothing history are not rolled back; rejected states may remain in smoothing history.
+
 ~publish_acceleration
 ^^^^^^^^^^^^^^^^^^^^^
 If *true*, the state estimation node will publish the linear acceleration state. Defaults to *false*.

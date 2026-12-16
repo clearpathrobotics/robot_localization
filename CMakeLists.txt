@@ -194,6 +194,17 @@ if(BUILD_TESTING)
     WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}"
   )
 
+  #### TF INVERSION AND STATE GUARD INTEGRATION TESTS ####
+  ament_add_gtest_executable(test_filter_tf_state_parity test/test_filter_tf_state_parity.cpp)
+  target_link_libraries(test_filter_tf_state_parity ${library_name})
+  add_dependencies(test_filter_tf_state_parity ekf_node)
+  ament_add_test(test_filter_tf_state_parity
+    GENERATE_RESULT_FOR_RETURN_CODE_ZERO
+    TIMEOUT 180
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/test/test_filter_tf_state_parity.launch.py"
+    WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}"
+  )
+
   #### DIAGNOSTICS TESTS ####
   ament_add_gtest_executable(test_filter_base_diagnostics_timestamps
                     test/test_filter_base_diagnostics_timestamps.cpp)
@@ -336,6 +347,7 @@ if(BUILD_TESTING)
     TARGETS
     filter_base-test
     test_filter_lifecycle
+    test_filter_tf_state_parity
     test_filter_base_diagnostics_timestamps
     test_ekf
     test_ekf_node_interfaces

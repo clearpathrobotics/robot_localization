@@ -87,6 +87,7 @@ RosFilter<T>::RosFilter(const rclcpp::NodeOptions & options)
   print_diagnostics_(true),
   publish_acceleration_(false),
   publish_transform_(true),
+  invert_transform_(false),
   reset_on_time_jump_(false),
   smooth_lagged_data_(false),
   toggled_on_(true),
@@ -105,6 +106,7 @@ RosFilter<T>::RosFilter(const rclcpp::NodeOptions & options)
   latest_control_(),
   process_noise_covariance_(STATE_SIZE, STATE_SIZE),
   initial_estimate_error_covariance_(STATE_SIZE, STATE_SIZE),
+  max_state_delta_(Eigen::ArrayXd::Constant(STATE_SIZE, std::numeric_limits<double>::max())),
   last_diag_time_(0, 0, RCL_ROS_TIME),
   last_published_stamp_(0, 0, RCL_ROS_TIME),
   predict_to_current_time_(false),
@@ -963,6 +965,17 @@ void RosFilter<T>::loadParams()
 
   // Whether we're publshing the world_frame->base_link_frame transform
   publish_transform_ = this->declare_parameter("publish_tf", true);
+  invert_transform_ = this->declare_parameter("invert_tf", false);
+
+  auto max_state_delta = this->declare_parameter(
+    "max_state_delta", std::vector<double>(STATE_SIZE, std::numeric_limits<double>::max()));
+  if (max_state_delta.size() != STATE_SIZE) {
+    RCLCPP_ERROR(
+      get_logger(), "max_state_delta must contain %d values; ignoring %zu values",
+      STATE_SIZE, max_state_delta.size());
+  } else {
+    max_state_delta_ = Eigen::Map<Eigen::ArrayXd>(max_state_delta.data(), STATE_SIZE);
+  }
 
   // Whether we're publishing the acceleration state transform
   publish_acceleration_ = this->declare_parameter("publish_acceleration", false);
@@ -2202,7 +2215,19 @@ void RosFilter<T>::periodicUpdate()
   if (toggled_on_) {
     // Now we'll integrate any measurements we've received if requested,
     // and update angular acceleration.
+    const Eigen::VectorXd previous_state = filter_.getState();
+    const Eigen::MatrixXd previous_covariance = filter_.getEstimateErrorCovariance();
     integrateMeasurements(cur_time);
+    const auto & state = filter_.getState();
+    if (!state.allFinite() || !filter_.getEstimateErrorCovariance().allFinite() ||
+      !((state - previous_state).array().abs() < max_state_delta_).all())
+    {
+      RCLCPP_ERROR_THROTTLE(
+        get_logger(), *get_clock(), 5000,
+        "Invalid filter state after integration; restoring previous state and covariance");
+      filter_.setState(previous_state);
+      filter_.setEstimateErrorCovariance(previous_covariance);
+    }
     differentiateMeasurements(cur_time);
   } else {
     // Clear out measurements since we're not currently processing new entries
@@ -2260,7 +2285,14 @@ void RosFilter<T>::periodicUpdate()
     // we'll have some work to do.
     if (publish_transform_ && !corrected_data) {
       if (filtered_position->header.frame_id == odom_frame_id_) {
-        world_transform_broadcaster_->sendTransform(world_base_link_trans_msg_);
+        auto transform_msg = world_base_link_trans_msg_;
+        if (invert_transform_) {
+          tf2::Transform transform;
+          tf2::fromMsg(transform_msg.transform, transform);
+          transform_msg.transform = tf2::toMsg(transform.inverse());
+          std::swap(transform_msg.header.frame_id, transform_msg.child_frame_id);
+        }
+        world_transform_broadcaster_->sendTransform(transform_msg);
       } else if (filtered_position->header.frame_id == map_frame_id_) {
         tf2::Transform world_base_link_trans;
         tf2::fromMsg(
@@ -2309,6 +2341,10 @@ void RosFilter<T>::periodicUpdate()
           map_odom_trans_msg.header.frame_id = map_frame_id_;
           map_odom_trans_msg.child_frame_id = odom_frame_id_;
 
+          if (invert_transform_) {
+            map_odom_trans_msg.transform = tf2::toMsg(map_odom_trans.inverse());
+            std::swap(map_odom_trans_msg.header.frame_id, map_odom_trans_msg.child_frame_id);
+          }
           world_transform_broadcaster_->sendTransform(map_odom_trans_msg);
         } else {
           RCLCPP_ERROR_STREAM_SKIPFIRST_THROTTLE(
